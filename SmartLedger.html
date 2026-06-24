@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>智慧记账本 | 个人财务管理系统</title>
+    <!-- Chart.js CDN 用于图表展示 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- 可选图标库 Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: system-ui, 'Segoe UI', 'Poppins', 'Roboto', sans-serif;
+        }
+        body {
+            background: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+        }
+        .app-container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        /* 头部 */
+        .header {
+            background: linear-gradient(135deg, #1e3c72 0%, #2b4f8c 100%);
+            color: white;
+            padding: 20px 25px;
+            border-radius: 24px;
+            margin-bottom: 25px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+        }
+        .header h1 {
+            margin: 0 0 8px;
+            font-size: 1.8rem;
+        }
+        .header p {
+            opacity: 0.9;
+            margin: 0;
+        }
+        /* 布局网格 */
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+            gap: 24px;
+            margin-bottom: 30px;
+        }
+        .card {
+            background: white;
+            border-radius: 24px;
+            padding: 20px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            transition: transform 0.1s;
+        }
+        .card-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin: 0 0 16px 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-left: 5px solid #2b4f8c;
+            padding-left: 14px;
+        }
+        /* 表格区域 */
+        .table-wrapper {
+            overflow-x: auto;
+        }
+        .record-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+        }
+        .record-table th, .record-table td {
+            padding: 12px 8px;
+            text-align: left;
+            border-bottom: 1px solid #e9ecef;
+        }
+        .record-table th {
+            background-color: #f8f9fc;
+            font-weight: 600;
+        }
+        .badge {
+            padding: 4px 10px;
+            border-radius: 30px;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+        .badge-income { background: #d1fae5; color: #065f46; }
+        .badge-expense { background: #ffe4e2; color: #b91c1c; }
+        .btn {
+            border: none;
+            background: #eef2ff;
+            padding: 6px 12px;
+            border-radius: 40px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            transition: 0.2s;
+        }
+        .btn-primary {
+            background: #2b4f8c;
+            color: white;
+        }
+        .btn-sm {
+            padding: 4px 10px;
+            margin: 0 2px;
+        }
+        .btn-danger { background: #fee2e2; color: #b91c1c; }
+        .btn-warning { background: #fef3c7; color: #b45309; }
+        form input, form select {
+            padding: 8px 12px;
+            border: 1px solid #ccc;
+            border-radius: 40px;
+            font-size: 0.85rem;
+        }
+        .filter-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 20px;
+            align-items: flex-end;
+        }
+        .stat-numbers {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: #f8fafc;
+            border-radius: 20px;
+            padding: 12px;
+            text-align: center;
+            flex: 1;
+        }
+        .ai-insight {
+            background: #fefce8;
+            border-left: 5px solid #eab308;
+        }
+        hr {
+            margin: 16px 0;
+        }
+        .budget-warning {
+            background: #fff0f0;
+            border-radius: 16px;
+            padding: 12px;
+            margin: 10px 0;
+            color: #b91c1c;
+            font-weight: 500;
+        }
+        @media (max-width: 760px) {
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <div class="header">
+        <h1><i class="fas fa-coins"></i> 智慧记账本 · AI财务管家</h1>
+        <p>记录收支 | 预算管控 | AI智能分析 & 自动分类 | 生成财务报告</p>
+    </div>
+
+    <!-- 主要网格: 左侧表单/列表区 + 右侧统计/AI区 -->
+    <div class="dashboard-grid">
+        <!-- 左: 记录管理 -->
+        <div class="card">
+            <div class="card-title"><i class="fas fa-pen-alt"></i> 记账 & 筛选</div>
+            <form id="recordForm">
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 15px;">
+                    <input type="number" id="amount" placeholder="金额" step="0.01" required style="flex:1">
+                    <select id="type" required style="flex:1">
+                        <option value="expense">支出</option>
+                        <option value="income">收入</option>
+                    </select>
+                    <select id="categorySelect" required style="flex:1">
+                        <!-- 动态从分类表加载 -->
+                    </select>
+                    <input type="datetime-local" id="datetime" required style="flex:1.5">
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <input type="text" id="note" placeholder="备注 (可选)" style="flex:2">
+                    <button type="submit" class="btn btn-primary"><i class="fas fa-save"></i> 保存</button>
+                </div>
+            </form>
+            <hr>
+            <div class="filter-bar">
+                <select id="filterType">
+                    <option value="all">全部类型</option>
+                    <option value="income">收入</option>
+                    <option value="expense">支出</option>
+                </select>
+                <select id="filterTime">
+                    <option value="all">全部时间</option>
+                    <option value="month">本月</option>
+                    <option value="quarter">本季度</option>
+                    <option value="year">今年</option>
+                </select>
+                <button id="searchBtn" class="btn"><i class="fas fa-search"></i> 筛选</button>
+                <button id="resetFilterBtn" class="btn">重置</button>
+            </div>
+            <div class="table-wrapper">
+                <table class="record-table">
+                    <thead>
+                        <tr><th>金额</th><th>类型</th><th>类别</th><th>时间</th><th>备注</th><th>操作</th></tr>
+                    </thead>
+                    <tbody id="recordsListBody">
+                        <tr><td colspan="6">加载中...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 右: 统计+预算+AI -->
+        <div class="card">
+            <div class="card-title"><i class="fas fa-chart-line"></i> 统计摘要 & 预算</div>
+            <div class="stat-numbers">
+                <div class="stat-card"><i class="fas fa-arrow-up"></i> 总收入<br><strong id="totalIncome">0</strong></div>
+                <div class="stat-card"><i class="fas fa-arrow-down"></i> 总支出<br><strong id="totalExpense">0</strong></div>
+                <div class="stat-card"><i class="fas fa-wallet"></i> 结余<br><strong id="balance">0</strong></div>
+            </div>
+            <div>
+                <label><i class="fas fa-chart-simple"></i> 月度/季度图表</label>
+                <select id="chartPeriod" style="margin-left: 10px;">
+                    <option value="month">月度统计</option>
+                    <option value="quarter">季度统计</option>
+                </select>
+                <canvas id="financeChart" width="400" height="200" style="max-height: 220px; margin-top: 12px;"></canvas>
+            </div>
+            <hr>
+            <div>
+                <label><strong>📌 预算设置 (支出上限)</strong></label>
+                <div style="display: flex; gap: 8px; margin: 8px 0;">
+                    <input type="number" id="budgetAmount" placeholder="每月预算金额" step="100" value="5000">
+                    <button id="setBudgetBtn" class="btn btn-primary">设置预算</button>
+                </div>
+                <div id="budgetDisplay">当前月预算: -- 元</div>
+                <div id="budgetWarningArea"></div>
+            </div>
+            <hr>
+            <!-- AI 融合模块 -->
+            <div class="card-title" style="margin-top: 10px;"><i class="fas fa-robot"></i> AI 智能助手</div>
+            <button id="analyzeStructureBtn" class="btn" style="background:#e6f0ff;"><i class="fas fa-chart-pie"></i> AI分析收支结构 & 省钱建议</button>
+            <button id="autoClassifyBtn" class="btn" style="background:#e6f0ff;"><i class="fas fa-tag"></i> AI自动分类待处理记录</button>
+            <button id="generateReportBtn" class="btn" style="background:#e6f0ff;"><i class="fas fa-file-alt"></i> 生成月度财务总结报告</button>
+            <div id="aiOutput" style="background:#f3f4f6; border-radius: 20px; padding: 14px; margin-top: 16px; font-size: 0.9rem; white-space: pre-wrap;">
+                💡 点击AI按钮获取智能建议...
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ---------- 数据库模拟 (IndexedDB 风格 使用 localStorage 持久化, 但为了演示简明, 使用 localStorage + 内存数组，符合模型) ----------
+    // 核心表: 收支表, 预算表, 分类表
+    let transactions = [];     // 收支记录 { id, amount, type, category, datetime, note }
+    let budgetSetting = { monthlyLimit: 5000 };  // 预算表
+    let categories = [        // 分类表 (收入/支出)
+        { id: 1, name: "工资", type: "income" },
+        { id: 2, name: "兼职", type: "income" },
+        { id: 3, name: "餐饮", type: "expense" },
+        { id: 4, name: "交通", type: "expense" },
+        { id: 5, name: "娱乐", type: "expense" },
+        { id: 6, name: "购物", type: "expense" },
+        { id: 7, name: "医疗", type: "expense" },
+        { id: 8, name: "其他收入", type: "income" },
+        { id: 9, name: "其他支出", type: "expense" }
+    ];
+
+    // 辅助函数: 初始化/加载数据
+    function loadData() {
+        const storedTx = localStorage.getItem("finance_transactions");
+        if(storedTx) transactions = JSON.parse(storedTx);
+        else {
+            // 演示样本数据
+            transactions = [
+                { id: 1, amount: 12000, type: "income", category: "工资", datetime: "2026-05-01T10:00", note: "五月工资" },
+                { id: 2, amount: 48, type: "expense", category: "餐饮", datetime: "2026-05-03T12:30", note: "午餐" },
+                { id: 3, amount: 35, type: "expense", category: "交通", datetime: "2026-05-05T08:15", note: "地铁" },
+                { id: 4, amount: 120, type: "expense", category: "娱乐", datetime: "2026-05-10T20:00", note: "电影" },
+                { id: 5, amount: 3000, type: "expense", category: "购物", datetime: "2026-05-15T15:20", note: "衣服" },
+                { id: 6, amount: 200, type: "income", category: "兼职", datetime: "2026-05-20T09:00", note: "稿费" }
+            ];
+        }
+        const storedBudget = localStorage.getItem("finance_budget");
+        if(storedBudget) budgetSetting = JSON.parse(storedBudget);
+        else budgetSetting = { monthlyLimit: 5000 };
+        
+        const storedCats = localStorage.getItem("finance_categories");
+        if(storedCats) categories = JSON.parse(storedCats);
+        else {
+            // 保存初始分类
+            localStorage.setItem("finance_categories", JSON.stringify(categories));
+        }
+        renderCategoriesSelect();
+    }
+    function saveTransactions() { localStorage.setItem("finance_transactions", JSON.stringify(transactions)); }
+    function saveBudget() { localStorage.setItem("finance_budget", JSON.stringify(budgetSetting)); }
+    function saveCategories() { localStorage.setItem("finance_categories", JSON.stringify(categories)); }
+    
+    // 渲染分类下拉框
+    function renderCategoriesSelect() {
+        const select = document.getElementById("categorySelect");
+        if(!select) return;
+        const currentType = document.getElementById("type").value;
+        const filtered = categories.filter(c => c.type === currentType);
+        select.innerHTML = filtered.map(c => `<option value="${c.name}">${c.name}</option>`).join("");
+    }
+    document.getElementById("type")?.addEventListener("change", renderCategoriesSelect);
+    
+    // 记录增删改查
+    function addTransaction(amount, type, category, datetime, note) {
+        const id = Date.now();
+        const newRecord = { id, amount: parseFloat(amount), type, category, datetime, note: note || "" };
+        transactions.push(newRecord);
+        saveTransactions();
+        renderRecordsList();
+        updateStatsAndCharts();
+        checkBudgetAlert();
+        return newRecord;
+    }
+    function deleteTransaction(id) {
+        transactions = transactions.filter(t => t.id != id);
+        saveTransactions();
+        renderRecordsList();
+        updateStatsAndCharts();
+        checkBudgetAlert();
+    }
+    function updateTransaction(id, updatedFields) {
+        const index = transactions.findIndex(t => t.id == id);
+        if(index !== -1) { transactions[index] = { ...transactions[index], ...updatedFields }; saveTransactions(); renderRecordsList(); updateStatsAndCharts(); checkBudgetAlert(); }
+    }
+    
+    // 筛选&展示
+    let currentFilter = { type: "all", time: "all" };
+    function getFilteredRecords() {
+        let filtered = [...transactions];
+        if(currentFilter.type !== "all") filtered = filtered.filter(t => t.type === currentFilter.type);
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = now.getMonth();
+        if(currentFilter.time === "month") {
+            filtered = filtered.filter(t => {
+                const d = new Date(t.datetime);
+                return d.getFullYear() === year && d.getMonth() === month;
+            });
+        } else if(currentFilter.time === "quarter") {
+            const quarterStartMonth = Math.floor(month / 3) * 3;
+            filtered = filtered.filter(t => {
+                const d = new Date(t.datetime);
+                return d.getFullYear() === year && d.getMonth() >= quarterStartMonth && d.getMonth() <= quarterStartMonth+2;
+            });
+        } else if(currentFilter.time === "year") {
+            filtered = filtered.filter(t => new Date(t.datetime).getFullYear() === year);
+        }
+        return filtered;
+    }
+    function renderRecordsList() {
+        const tbody = document.getElementById("recordsListBody");
+        const filtered = getFilteredRecords();
+        if(filtered.length === 0) { tbody.innerHTML = "<tr><td colspan='6'>暂无记录</td></tr>"; return; }
+        tbody.innerHTML = filtered.map(rec => `
+            <tr>
+                <td>${rec.amount.toFixed(2)}</td>
+                <td><span class="badge ${rec.type === 'income' ? 'badge-income' : 'badge-expense'}">${rec.type === 'income' ? '收入' : '支出'}</span></td>
+                <td>${rec.category}</td>
+                <td>${rec.datetime.replace('T', ' ')}</td>
+                <td>${rec.note || '-'}</td>
+                <td><button class="btn btn-sm btn-danger" onclick="deleteTransaction(${rec.id})"><i class="fas fa-trash"></i></button></td>
+            </tr>
+        `).join("");
+    }
+    
+    // 图表/统计
+    let chartInstance = null;
+    function updateStatsAndCharts() {
+        const all = transactions;
+        let totalIncome = all.filter(t => t.type === "income").reduce((s, t) => s + t.amount, 0);
+        let totalExpense = all.filter(t => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+        document.getElementById("totalIncome").innerText = totalIncome.toFixed(2);
+        document.getElementById("totalExpense").innerText = totalExpense.toFixed(2);
+        document.getElementById("balance").innerText = (totalIncome - totalExpense).toFixed(2);
+        renderChart();
+    }
+    function renderChart() {
+        const period = document.getElementById("chartPeriod").value;
+        let labels = [];
+        let incomeData = [];
+        let expenseData = [];
+        const now = new Date();
+        const year = now.getFullYear();
+        if(period === "month") {
+            for(let m=0; m<12; m++) {
+                const monthStart = new Date(year, m, 1);
+                const monthEnd = new Date(year, m+1, 0);
+                let incSum = 0, expSum = 0;
+                transactions.forEach(t => {
+                    const d = new Date(t.datetime);
+                    if(d.getFullYear() === year && d.getMonth() === m) {
+                        if(t.type === "income") incSum += t.amount;
+                        else expSum += t.amount;
+                    }
+                });
+                labels.push(`${m+1}月`);
+                incomeData.push(incSum);
+                expenseData.push(expSum);
+            }
+        } else {
+            // 季度
+            for(let q=0; q<4; q++) {
+                let incSum=0, expSum=0;
+                const startMonth = q*3;
+                const endMonth = q*3+2;
+                transactions.forEach(t => {
+                    const d = new Date(t.datetime);
+                    if(d.getFullYear() === year && d.getMonth() >= startMonth && d.getMonth() <= endMonth) {
+                        if(t.type === "income") incSum += t.amount;
+                        else expSum += t.amount;
+                    }
+                });
+                labels.push(`Q${q+1}`);
+                incomeData.push(incSum);
+                expenseData.push(expSum);
+            }
+        }
+        const ctx = document.getElementById("financeChart").getContext("2d");
+        if(chartInstance) chartInstance.destroy();
+        chartInstance = new Chart(ctx, {
+            type: 'bar',
+            data: { labels, datasets: [
+                { label: '收入', data: incomeData, backgroundColor: '#4c9aff' },
+                { label: '支出', data: expenseData, backgroundColor: '#f56565' }
+            ] },
+            options: { responsive: true, maintainAspectRatio: true }
+        });
+    }
+    
+    // 预算提醒
+    function checkBudgetAlert() {
+        const limit = budgetSetting.monthlyLimit;
+        const now = new Date();
+        const currentMonthExpense = transactions.filter(t => {
+            const d = new Date(t.datetime);
+            return t.type === "expense" && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+        }).reduce((s,t)=>s+t.amount,0);
+        const warningDiv = document.getElementById("budgetWarningArea");
+        const displayDiv = document.getElementById("budgetDisplay");
+        displayDiv.innerText = `当前月预算: ${limit.toFixed(2)} 元 | 本月支出: ${currentMonthExpense.toFixed(2)} 元`;
+        if(currentMonthExpense > limit) {
+            warningDiv.innerHTML = `<div class="budget-warning"><i class="fas fa-exclamation-triangle"></i> ⚠️ 超预算提醒！本月支出已超出预算 ${(currentMonthExpense-limit).toFixed(2)} 元，请注意控制！</div>`;
+        } else if(currentMonthExpense > limit * 0.9) {
+            warningDiv.innerHTML = `<div class="budget-warning" style="background:#fff3e0;"><i class="fas fa-bell"></i> 预算即将超标！剩余额度 ${(limit-currentMonthExpense).toFixed(2)} 元</div>`;
+        } else {
+            warningDiv.innerHTML = "";
+        }
+    }
+    document.getElementById("setBudgetBtn")?.addEventListener("click", () => {
+        let newBudget = parseFloat(document.getElementById("budgetAmount").value);
+        if(isNaN(newBudget)) newBudget=5000;
+        budgetSetting.monthlyLimit = newBudget;
+        saveBudget();
+        checkBudgetAlert();
+    });
+    
+    // ---------- AI 融合实现（智能分析 + 自动分类 + 报告生成）----------
+    // AI 分析收支结构 & 省钱建议
+    function analyzeSpendingAdvice() {
+        const now = new Date();
+        const thisYear = now.getFullYear();
+        const thisMonth = now.getMonth();
+        const expenses = transactions.filter(t => t.type === "expense" && new Date(t.datetime).getFullYear() === thisYear && new Date(t.datetime).getMonth() === thisMonth);
+        const totalExpenseMonth = expenses.reduce((s,t)=>s+t.amount,0);
+        const categoryMap = new Map();
+        expenses.forEach(e => { categoryMap.set(e.category, (categoryMap.get(e.category)||0) + e.amount); });
+        let sorted = Array.from(categoryMap.entries()).sort((a,b)=>b[1]-a[1]);
+        let advice = "📊 收支结构分析 (本月):\n";
+        if(sorted.length===0) advice += "暂无支出数据。\n";
+        else {
+            advice += `总支出: ${totalExpenseMonth.toFixed(2)} 元\n支出TOP3:\n`;
+            sorted.slice(0,3).forEach(([cat,amt],idx)=> { advice += `${idx+1}. ${cat}: ${amt.toFixed(2)}元 (占比${((amt/totalExpenseMonth)*100).toFixed(1)}%)\n`; });
+            advice += "\n💡 省钱建议:\n";
+            if(sorted[0] && sorted[0][0] === "餐饮") advice += "• 餐饮开支较高，可尝试自己做饭减少外食。\n";
+            if(sorted[0] && sorted[0][0] === "娱乐") advice += "• 娱乐消费占比高，建议制定月度娱乐限额。\n";
+            if(sorted[0] && sorted[0][0] === "购物") advice += "• 购物支出偏高，购物前请三思或等待促销季。\n";
+            advice += "• 设置自动储蓄目标，每月先存后花。";
+        }
+        return advice;
+    }
+    // AI 自动分类: 基于备注/原有类别启发, 简单模拟 NLP 分类 (智能映射)
+    function autoClassifyTransactions() {
+        // 针对未分类？我们实际上所有记录都有类别，此功能对已有记录根据关键词重新建议/调整分类（演示智能优化）
+        // 新增: 扫描所有支出记录，如果备注包含关键字，给与重新分类建议并一次性更新
+        let updatedCount = 0;
+        const keywordMap = {
+            "餐饮": ["餐","饭","食堂","麦当劳","肯德基","星巴克","奶茶","咖啡","外卖"],
+            "交通": ["地铁","公交","打车","滴滴","加油","火车","高铁","机票"],
+            "娱乐": ["电影","游戏","KTV","演唱会","酒吧","steam","网费"],
+            "购物": ["淘宝","京东","衣服","鞋","包","超市","百货","拼多多"],
+            "医疗": ["医院","药","挂号","诊所"]
+        };
+        transactions.forEach(t => {
+            if(t.type === "expense") {
+                const noteLow = (t.note || "").toLowerCase();
+                let newCat = null;
+                for(let [cat, keywords] of Object.entries(keywordMap)) {
+                    if(keywords.some(kw => noteLow.includes(kw))) {
+                        newCat = cat; break;
+                    }
+                }
+                if(newCat && newCat !== t.category) {
+                    t.category = newCat;
+                    updatedCount++;
+                }
+            }
+        });
+        if(updatedCount>0) saveTransactions();
+        renderRecordsList();
+        updateStatsAndCharts();
+        return `✅ AI自动分类完成，共更新 ${updatedCount} 条记录的类别（基于备注关键字智能推荐）。`;
+    }
+    // 生成月度财务总结报告
+    function generateMonthlyReport() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = now.getMonth();
+        const monthName = `${year}年${month+1}月`;
+        const monthTx = transactions.filter(t => {
+            const d = new Date(t.datetime);
+            return d.getFullYear() === year && d.getMonth() === month;
+        });
+        let income = monthTx.filter(t=>t.type==="income").reduce((s,t)=>s+t.amount,0);
+        let expense = monthTx.filter(t=>t.type==="expense").reduce((s,t)=>s+t.amount,0);
+        let balance = income - expense;
+        let categoriesExpense = {};
+        monthTx.filter(t=>t.type==="expense").forEach(t=>{ categoriesExpense[t.category] = (categoriesExpense[t.category]||0)+t.amount; });
+        let topExpense = Object.entries(categoriesExpense).sort((a,b)=>b[1]-a[1]).slice(0,3);
+        let budgetLimit = budgetSetting.monthlyLimit;
+        let overMsg = expense > budgetLimit ? `⚠️ 超出预算 ${(expense-budgetLimit).toFixed(2)} 元` : `✅ 在预算内，剩余 ${(budgetLimit-expense).toFixed(2)} 元`;
+        let report = `📋 【AI月度总结】${monthName}\n总收入: ${income.toFixed(2)} | 总支出: ${expense.toFixed(2)} | 结余: ${balance.toFixed(2)}\n预算状况: ${overMsg}\n主要支出类别: ${topExpense.map(([k,v])=>`${k}(${v.toFixed(2)})`).join(', ') || '无'}\n综合建议: ${balance>=0 ? '财务状况健康，继续保持记账习惯' : '支出大于收入，建议审视非必要开支，加强省钱计划。'}`;
+        return report;
+    }
+    
+    // 绑定AI按钮
+    document.getElementById("analyzeStructureBtn")?.addEventListener("click", ()=>{
+        const advice = analyzeSpendingAdvice();
+        document.getElementById("aiOutput").innerHTML = `<i class="fas fa-brain"></i> ${advice.replace(/\n/g,'<br>')}`;
+    });
+    document.getElementById("autoClassifyBtn")?.addEventListener("click", ()=>{
+        const msg = autoClassifyTransactions();
+        document.getElementById("aiOutput").innerHTML = `<i class="fas fa-magic"></i> ${msg}<br>建议刷新列表查看类别变更。`;
+        renderRecordsList();
+        updateStatsAndCharts();
+    });
+    document.getElementById("generateReportBtn")?.addEventListener("click", ()=>{
+        const report = generateMonthlyReport();
+        document.getElementById("aiOutput").innerHTML = `<i class="fas fa-scroll"></i> ${report.replace(/\n/g,'<br>')}`;
+    });
+    
+    // 表单提交
+    document.getElementById("recordForm")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        let amount = parseFloat(document.getElementById("amount").value);
+        let type = document.getElementById("type").value;
+        let category = document.getElementById("categorySelect").value;
+        let datetime = document.getElementById("datetime").value;
+        let note = document.getElementById("note").value;
+        if(!datetime) datetime = new Date().toISOString().slice(0,16);
+        if(isNaN(amount)) return;
+        addTransaction(amount, type, category, datetime, note);
+        document.getElementById("recordForm").reset();
+        document.getElementById("amount").value = "";
+        document.getElementById("note").value = "";
+        document.getElementById("datetime").value = new Date().toISOString().slice(0,16);
+        renderCategoriesSelect();
+    });
+    // 筛选事件
+    document.getElementById("searchBtn")?.addEventListener("click", () => {
+        currentFilter.type = document.getElementById("filterType").value;
+        currentFilter.time = document.getElementById("filterTime").value;
+        renderRecordsList();
+        updateStatsAndCharts();
+    });
+    document.getElementById("resetFilterBtn")?.addEventListener("click", () => {
+        document.getElementById("filterType").value = "all";
+        document.getElementById("filterTime").value = "all";
+        currentFilter = { type: "all", time: "all" };
+        renderRecordsList();
+        updateStatsAndCharts();
+    });
+    document.getElementById("chartPeriod")?.addEventListener("change", () => renderChart());
+    
+    // 初始加载
+    loadData();
+    renderRecordsList();
+    updateStatsAndCharts();
+    checkBudgetAlert();
+    if(document.getElementById("datetime")) document.getElementById("datetime").value = new Date().toISOString().slice(0,16);
+    renderCategoriesSelect();
+</script>
+</body>
+</html>
